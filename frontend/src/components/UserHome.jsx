@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
 import api from "../services/api";
 import { useNavigate } from "react-router-dom";
+import Mapseries from "./MapSeries";
 import MapManager from "./MapManager";
-//import MapView from "./MapView";
 
 
 export default function UserHome() {
@@ -47,13 +47,9 @@ export default function UserHome() {
 
       {/* 📊 Series de tiempo */}
       <section className="mb-8">
-        <MapManager />
+        <MapManager/>
       </section>
 
-      {/* 🗺️ Mapas GeoJSON 
-      <section className="mb-8">
-        <MapView />
-      </section>*/}
     </div>
   );
 }

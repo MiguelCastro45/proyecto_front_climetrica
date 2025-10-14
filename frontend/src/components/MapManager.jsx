@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
-import { MapContainer, TileLayer, CircleMarker, Tooltip } from "react-leaflet";
+import { MapContainer, TileLayer, CircleMarker, Tooltip, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
+import L from "leaflet";
 
 function MapManager() {
   const [mapas, setMapas] = useState([]);
-  const [selectedFile, setSelectedFile] = useState(null);
   const [csvData, setCsvData] = useState([]);
+  const [stats, setStats] = useState(null);
+  const [selectedMapaId, setSelectedMapaId] = useState(null); // 🔹 Nuevo estado para saber cuál está seleccionado
   const token = localStorage.getItem("access_token");
 
   // Cargar lista de archivos desde backend
@@ -49,7 +51,14 @@ function MapManager() {
       await axios.delete(`http://localhost:8000/api/mapas/${id}/`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      setCsvData([]);
+
+      // 🔹 Limpiar datos solo si el archivo eliminado era el que se estaba visualizando
+      if (id === selectedMapaId) {
+        setCsvData([]);
+        setStats(null);
+        setSelectedMapaId(null);
+      }
+
       fetchMapas();
     } catch (err) {
       console.error("Error al eliminar archivo:", err);
@@ -79,7 +88,26 @@ function MapManager() {
           };
         })
         .filter(Boolean);
+
       setCsvData(data);
+      setSelectedMapaId(mapa.id); // 🔹 Guardar el id del mapa actual
+
+      if (data.length > 0) {
+        const values = data.map((d) => d.value).filter((v) => !isNaN(v));
+        const avg = values.reduce((a, b) => a + b, 0) / values.length;
+        const min = Math.min(...values);
+        const max = Math.max(...values);
+
+        setStats({
+          total: data.length,
+          promedio: avg.toFixed(2),
+          minimo: min.toFixed(2),
+          maximo: max.toFixed(2),
+          color: "blue",
+        });
+      } else {
+        setStats(null);
+      }
     } catch (error) {
       console.error("Error al leer CSV:", error);
     }
@@ -88,6 +116,46 @@ function MapManager() {
   useEffect(() => {
     fetchMapas();
   }, []);
+
+  // 🔹 Leyenda dinámica dentro del mapa
+  const MapLegend = ({ stats }) => {
+    const map = useMap();
+
+    useEffect(() => {
+      if (!stats) return;
+
+      const legend = L.control({ position: "bottomright" });
+      legend.onAdd = function () {
+        const div = L.DomUtil.create("div", "info legend");
+        div.style.backgroundColor = "rgba(255, 255, 255, 0.9)";
+        div.style.padding = "10px";
+        div.style.borderRadius = "8px";
+        div.style.boxShadow = "0 2px 6px rgba(0,0,0,0.2)";
+        div.style.fontSize = "13px";
+        div.innerHTML = `
+          <h4 style="margin: 0 0 5px; text-align:center;">📊 Leyenda</h4>
+          <table style="border-collapse: collapse; width: 100%;">
+            <tr><td><b>Total:</b></td><td>${stats.total}</td></tr>
+            <tr><td><b>Promedio:</b></td><td>${stats.promedio}</td></tr>
+            <tr><td><b>Mínimo:</b></td><td>${stats.minimo}</td></tr>
+            <tr><td><b>Máximo:</b></td><td>${stats.maximo}</td></tr>
+            <tr><td><b>Color:</b></td>
+              <td><div style="width:20px; height:12px; background:${stats.color}; border:1px solid #333; border-radius:3px;"></div></td>
+            </tr>
+          </table>
+        `;
+        return div;
+      };
+
+      legend.addTo(map);
+
+      return () => {
+        legend.remove();
+      };
+    }, [stats, map]);
+
+    return null;
+  };
 
   return (
     <div>
@@ -123,6 +191,7 @@ function MapManager() {
           style={{ height: "100%", width: "100%" }}
         >
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+
           {csvData.map((d, i) => (
             <CircleMarker
               key={i}
@@ -139,6 +208,9 @@ function MapManager() {
               </Tooltip>
             </CircleMarker>
           ))}
+
+          {/* Agrega la leyenda solo si hay datos */}
+          {stats && <MapLegend stats={stats} />}
         </MapContainer>
       </div>
     </div>
